@@ -2982,8 +2982,10 @@ def dispatchEvents(eventGenerators, durationCallback):
           delays[i] = duration
         minDuration = min(minDuration, delays[i])
 
-    report.duration = minDuration
-    report.cumul += minDuration
+
+    if minDuration != sys.maxsize:
+      report.duration = minDuration
+      report.cumul += minDuration
 
     if all(delay == sys.maxsize for delay in delays) or ( durationCallback(*params) == False ):
       break

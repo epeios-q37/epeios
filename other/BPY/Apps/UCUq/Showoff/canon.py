@@ -7,7 +7,7 @@ import ucuq
 
 import show
 
-from show import sleepUntil as _sleepUntil
+from show import ucuqSleepUntil as _ucuqSleepUntil
 
 MAX_ = ucuq.ravel.SERVO_MAX
 STEP_ = 50
@@ -168,7 +168,7 @@ def launch(timestamp, parts):
     )
 
   timestamp += 1
-  _sleepUntil(timestamp, 0)
+  _ucuqSleepUntil(timestamp, 0)
 
   uppers = parts.uppers
   lowers = parts.lowers
@@ -189,7 +189,7 @@ def launch(timestamp, parts):
       ),
       getPanelEvents_(tracking, panels),
     ),
-    lambda report:_sleepUntil(timestamp + report.cumul, 1/3) and not tracking.stop
+    lambda report:_ucuqSleepUntil(timestamp + report.cumul, 1/3) and not tracking.stop
   )
 
   ucuq.setCommitBehavior(cb)

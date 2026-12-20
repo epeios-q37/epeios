@@ -2,7 +2,7 @@ import math
 
 import show
 import ucuq
-from show import sleepUntil as _sleepUntil
+from show import ucuqSleepUntil as _ucuqSleepUntil
 
 
 def animateLoopingBouncingBall_(fb, width, height, timestamp, bounceCount=3):
@@ -84,13 +84,13 @@ def animateLoopingBouncingBall_(fb, width, height, timestamp, bounceCount=3):
     fb.show()
       
     timestamp += .075
-    _sleepUntil(timestamp, 0)
+    _ucuqSleepUntil(timestamp, 0)
 
 
 def launch(timestamp, parts):
   timestamp += 1
   
-  _sleepUntil(timestamp, 0)
+  _ucuqSleepUntil(timestamp, 0)
 
   timestamp = animateLoopingBouncingBall_(ucuq.ScreenWall((tuple(screen for screen in parts.screens),)), ucuq.ravel.SCREEN_WIDTH * show.KIT_COUNT, ucuq.ravel.SCREEN_HEIGHT, timestamp)
 

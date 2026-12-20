@@ -25,7 +25,7 @@ from show import (
   syncTest as syncTest_
 )
 
-DELAY_ = 0.5
+DELAY_ = .5
 
 W_SHOW_SUSPEND_RESTART_BUTTON = "ShowSuspendRestart"
 W_SHOW_CONTROL_GROUP = "ShowControl"
@@ -142,18 +142,6 @@ def atkShowSyncTest():
   syncTest_()  
 
 
-def atkShowIndy(dom):
-  parts = getParts_()
-  timestamp = countdownIfRequested_(dom, show.getNtpTime() + DELAY_, parts)
-  indy.launch(timestamp, parts)
-
-
-def atkShowPink(dom):
-  parts = getParts_()
-  timestamp = countdownIfRequested_(dom, show.getNtpTime() + DELAY_, parts)
-  pink.launch(timestamp, parts)
-
-
 SHOWS_ = {
   "Colors": lambda timestamp, parts: colors.launch(timestamp, parts),
   "Bouncing": lambda timestamp, parts: bouncing.launch(timestamp, parts),
@@ -177,7 +165,9 @@ def atkShowPlay(dom):
   parts = getParts_()
   showId = dom.getValue("Show")
   show.setState(show.State.STOP)
+  
   timestamp = countdownIfRequested_(dom, show.getNtpTime() + DELAY_, parts)
+
   if showId in SHOWS_:
     threading.Thread(target=SHOWS_[showId], args=(timestamp, parts)).start()
   else:

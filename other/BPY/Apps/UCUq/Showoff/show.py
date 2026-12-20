@@ -66,42 +66,37 @@ def _computeNtpOffset(ntpServer="fr.pool.ntp.org", samples=8) -> float:
         t1 = time.time_ns()
         sock.sendto(packet, (ntpServer, 123))
         data, _ = sock.recvfrom(48)
-        t4 = time.time_ns()  # T4 en nanosecondes
+        t4 = time.time_ns()
         
-        # Extraction T2 et T3 (secondes et fractions de seconde)
         t2Int, t2Frac = struct.unpack("!II", data[32:40])
         t3Int, t3Frac = struct.unpack("!II", data[40:48])
         
-        # Conversion immédiate en nanosecondes strictes (entiers)
         t2 = int((t2Int * 1_000_000_000) + (t2Frac * 1_000_000_000) // 2**32) - ntpToUnixNs
         t3 = int((t3Int * 1_000_000_000) + (t3Frac * 1_000_000_000) // 2**32) - ntpToUnixNs
         
-        # Calcul du délai réseau aller-retour (RTT)
         delayNs = (t4 - t1) - (t3 - t2)
         
-        # Si cette tentative a subi moins de perturbations réseau, on la garde
         if delayNs < minDelayNs:
           minDelayNs = delayNs
           bestOffsetNs = ((t2 - t1) + (t3 - t4)) // 2
           
-      except (socket.timeout, socket.error):
+      except (TimeoutError, OSError):
         continue
         
   if minDelayNs == float('inf'):
     raise RuntimeError("Impossible de contacter le serveur NTP de manière fiable.")
     
-  # Retourne l'offset sous forme de float en secondes pour votre usage
   return bestOffsetNs / 1_000_000_000
 
 
-def getNtpTime(offset: float | None = None) -> float:
-  return (time.time_ns() / 1_000_000_000) + _ntpOffset if offset is None else offset
+def getNtpTime() -> float:
+  return (time.time_ns() / 1_000_000_000) + _ntpOffset
 
 
-def waitUntilNtpTime(targetTimestamp: float, offset: float | None = None):
+def ntpSleepUntil(timestamp: float):
   while True:
-    currentSyncedTime = getNtpTime(offset)
-    remaining = targetTimestamp - currentSyncedTime
+    currentNtpTime = getNtpTime()
+    remaining = timestamp - currentNtpTime
     
     if remaining <= 0:
       break
@@ -186,7 +181,7 @@ def toggleSuspendRestart(callback = None):
     return False
 
 
-def sleepUntil(timestamp, commitDelay):
+def ucuqSleepUntil(timestamp, commitDelay):
   global _lastCommitTimestamp, _prevTimestamp, _checkpoint, _state, _suspendDelta, _suspendCallback
 
   if _state == _State.PENDING:
@@ -207,7 +202,7 @@ def sleepUntil(timestamp, commitDelay):
   timestamp += _suspendDelta
 
   if timestamp - _prevTimestamp != 0:
-    ucuq.ntpSleepUntil(timestamp - _ntpOffset)
+    ucuq.ntpSleepUntil(timestamp)
     _prevTimestamp = timestamp
 
     if commitDelay > 0:
@@ -219,7 +214,7 @@ def sleepUntil(timestamp, commitDelay):
 
       if _state != _State.DISABLED and _checkpoint + 3 < timestamp:
         _checkpoint = timestamp
-        waitUntilNtpTime(timestamp - .75)
+        ntpSleepUntil(timestamp - .75)
 
   return True
 
@@ -235,7 +230,53 @@ DIGITS_ = (
   "f8081020404040",
   "70888870888870",
   "70888878088870",
-)  
+)
+
+
+def _countdownScreenEvents(screen):
+  for i in range(5, 0, -1):
+    screen.draw(DIGITS_[i], 8, 48, 0, mul=9).show(),
+    yield 1
+
+
+def _countdownRingEvents(ring):
+  leds = [False] * ucuq.ravel.RING_SIZE
+
+  for i in range(5, 0, -1):
+    for c in range(2, 10):
+      color=(1,1,1) if leds[c % ucuq.ravel.RING_SIZE] else (0,0,0)
+      ring.setValue(c, color).write()
+      leds[c%8] = not leds[c%8]
+      yield 1/8
+
+
+def _countdownGauge():
+  patterns = (
+    lambda i, gauge: ((i,) + gauge)[:16],
+    lambda i, gauge: ((15 - i,) + gauge)[:16],
+    lambda _, gauge: ((0,) + gauge)[:16]
+  )
+
+  gauge = ()
+
+  for pattern in patterns:
+    for i in range(16):
+      gauge = pattern(i, gauge)
+      yield gauge
+
+  yield None
+
+
+def _countdownPanelEvents(panel):
+  gaugeGenerator = _countdownGauge()
+
+  gauge = next(gaugeGenerator)
+
+  while gauge is not None:
+    panel.moveTo(0,0).putUpwardGauges(0, gauge)
+    yield 5/48
+    gauge = next(gaugeGenerator)
+
 
 def countdownIfRequested(dom, timestamp, parts):
   if dom.getValue(W_COUNTDOWN_) != "true":
@@ -243,65 +284,27 @@ def countdownIfRequested(dom, timestamp, parts):
 
   ucuq.gcCollect()
   
-  leds = [False] * ucuq.ravel.RING_SIZE
-  timestamp += .5
-  
-  allEvents = []
-  
-  screenEvents = []
-  ringEvents = []
-  panelEvents = []
-
-  parts.panels.uploadUpwardGaugeChars().backlightOn()
-  
-  for i in range(5, 0, -1):
-    screenEvents.append((
-      lambda digit=i:
-        parts.screens.draw(DIGITS_[digit], 8, 48, 0, mul=9).show(),
-      1))
-    for c in range(2, 10):
-      ringEvents.append((
-        lambda
-          led=c,
-          color=(1,1,1) if leds[c % ucuq.ravel.RING_SIZE] else (0,0,0):
-            parts.rings.setValue(led, color).write(), 1/8))
-      leds[c%8] = not leds[c%8]
-
-  gauge = ()
-
-  for j in range(16):
-    gauge = ((j,) + gauge)[:16]
-    panelEvents.append((
-      lambda gauge = gauge:
-        parts.panels.moveTo(0,0).putUpwardGauges(0, gauge),
-      5/48))
-
-  for j in range(15, -1, -1):
-    gauge = ((j,) + gauge)[:16]
-    panelEvents.append((
-      lambda gauge = gauge:
-        parts.panels.moveTo(0,0).putUpwardGauges(0, gauge),
-      5/48))
-      
-  for j in range(16):
-    gauge = ((0,) + gauge)[:16]
-    panelEvents.append((
-      lambda gauge = gauge:
-        parts.panels.moveTo(0,0).putUpwardGauges(0, gauge),
-      5/48))
-
-
-  allEvents += (ringEvents,)
-  allEvents += (panelEvents,)
-  allEvents += (screenEvents,)
+  parts.panels.uploadUpwardGaugeChars()
   
   cb = ucuq.setCommitBehavior(ucuq.CB_MANUAL)
   
-  sleepUntil(timestamp, 0)
+  ucuqSleepUntil(timestamp, 0)
+
   parts.rings.flash()
   parts.rings.fill((1,1,1)).write()
   parts.panels.backlightOn()
-  timestamp += ucuq.playEvents(allEvents, lambda tracking: sleepUntil(timestamp + tracking.cumul, _COUNTDOWN_COMMIT_DELAY))
+
+  duration = ucuq.dispatchEvents(
+    (
+      _countdownRingEvents(parts.rings),
+      _countdownScreenEvents(parts.screens),
+      _countdownPanelEvents(parts.panels),
+    ),
+    lambda report: ucuqSleepUntil(timestamp + report.cumul, _COUNTDOWN_COMMIT_DELAY)
+  )
+
+  timestamp += duration
+
   parts.screens.fill(0).show()
   parts.rings.fill((0,0,0)).write()
   parts.panels.clear().backlightOff()
@@ -336,7 +339,7 @@ def turnOffAndScrollDown(timestamp, parts):
     parts.screens.scroll(0, 1).show()
     parts.kits.displayRingGauges()
     timestamp += 0.015
-    sleepUntil(timestamp, 0.05) 
+    ucuqSleepUntil(timestamp, 0.05) 
 
   ucuq.setCommitBehavior(cb)
     
@@ -348,13 +351,13 @@ def syncTest():
   for i in range(3):  
     parts.screens[i].draw(DIGITS_[i+1], 8, 48, 0, mul=9).show(),
   
-  timestamp = time.time() + 1.5
+  timestamp = getNtpTime() + 1.5
   
-  sleepUntil(timestamp,0)
+  ucuqSleepUntil(timestamp, 0)
   
   parts.rings.flash()
   
-  sleepUntil(timestamp + 1,0)
+  ucuqSleepUntil(timestamp + 1,0)
   
   parts.rings.flash()
 

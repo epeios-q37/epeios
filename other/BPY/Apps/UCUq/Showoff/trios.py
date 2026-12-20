@@ -12,7 +12,7 @@ import ucuq
 
 from show import (
   KIT_COUNT as _KIT_COUNT,
-  sleepUntil as _sleepUntil
+  ucuqSleepUntil as _ucuqSleepUntil
 )
 
 # No debug if == 0
@@ -412,7 +412,7 @@ def set(dom):
 
 
 def _sleepCallback(report: ucuq.dispatchReport, tracking, startTimestamp):
-  if not _sleepUntil(startTimestamp + report.cumul, _COMMIT_DELAY):
+  if not _ucuqSleepUntil(startTimestamp + report.cumul, _COMMIT_DELAY):
     return False
 
   if _isDebug() and report.cumul > _DEBUG_DURATION:
@@ -447,7 +447,7 @@ def launch(scoreId, timestamp, parts):
     .createChar(7, _NOTE_DOWN_CHARMAP)
 
   timestamp = timestamp + 1
-  _sleepUntil(timestamp, 0)
+  _ucuqSleepUntil(timestamp, 0)
 
   maxDuration = 0
 
